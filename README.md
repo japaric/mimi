@@ -1,4 +1,4 @@
-# :ear: `mimi` 
+# 👂 `mimi` 
 
 > A no-frills, MIDI-based, command line ear trainer
 
@@ -12,7 +12,7 @@ Each exercise goes like this:
 
 1. The program plays a chord progression to set the tonality (default: I-IV-V-I for major tonality)
 2. The programs plays the question chord and indicates how many notes there are in the chord
-3. You must play the answer chord using a MIDI input device (:musical_keyboard:)
+3. You must play the answer chord using a MIDI input device (🎹)
 4. If the wrong chord is played, go back to (2). Any combination of 3 or 4 notes, as indicated in (2), is interpreted as an answer.
 5. The program displays the answer in a key relative format: you get the *degree* of the chord root and the intervals that the rest of the notes form with respect to the root.
 6. Optionally, the "key" (tonal center) changes for the next exercises (default: 5 exercises per key)
@@ -20,7 +20,8 @@ Each exercise goes like this:
 
 The session will automatically end once the "round time" is completed (default: 15 minutes).
 
-:warning: This programs outputs MIDI so additional software is required to turn the MIDI into actual sound. As annoying as "no batteries included" is, the upside is that you can use this program with any virtual instrument and train with any sound you wish.
+️
+⚠ This programs outputs MIDI so additional software is required to turn the MIDI into actual sound. As annoying as "no batteries included" is, the upside is that you can use this program with any virtual instrument and train with any sound you wish.
 
 ## Configuration
 
