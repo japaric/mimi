@@ -12,8 +12,7 @@ use rand::seq::{IteratorRandom as _, SliceRandom};
 use wmidi::Note;
 
 use crate::chord::Chord;
-use crate::chord_template::ChordTemplate;
-use crate::config::{self};
+use crate::config;
 use crate::degree::Degree;
 use crate::interval::{Direction, Interval};
 use crate::note_ext::NoteExt as _;
@@ -22,6 +21,179 @@ use crate::note_value::NoteValue;
 use crate::scale::Scale;
 use crate::sink::Sink;
 use crate::source::{Source, SourceEvent};
+use crate::template::{ChordTemplate, DiadTemplate};
+
+pub fn identify_diad() -> anyhow::Result<()> {
+    let mut sink = Sink::open()?;
+    let mut source = Source::open()?;
+
+    let mut stdout = io::stdout();
+
+    let rng = &mut rand::rng();
+
+    let start = Instant::now();
+    let mut total_count = 1;
+    let uniform = Uniform::new(0, NoteName::CIRCLE_OF_FIFTHS.len()).unwrap();
+    let skip = rng.sample(uniform);
+    let tonics = NoteName::CIRCLE_OF_FIFTHS
+        .iter()
+        .copied()
+        .cycle()
+        .skip(skip);
+    let mut diads = shuffled_diads(rng);
+    let mut last = None::<(Note, Chord)>;
+    'next_tonic: for tonic in tonics {
+        let scale = Scale::new(tonic);
+
+        if let Some((_root, chord)) = &last
+            && !chord
+                .notes()
+                .all(|note| Degree::IONIAN.contains(&scale.name2degree(note.name())))
+        {
+            continue 'next_tonic;
+        }
+
+        let progression = cadence(scale, rng);
+
+        let mut exercise_index = 0;
+        'next_question: loop {
+            let template = if let Some(template) = diads.next() {
+                template
+            } else {
+                diads = shuffled_diads(rng);
+                diads.next().unwrap()
+            };
+
+            let root = if let Some((last, _)) = last {
+                let octave = last.octave();
+                let candidate_name = scale.degree2name(template.root);
+                let candidate = candidate_name.octave(octave).unwrap();
+
+                let distance = last.distance(candidate);
+                let abs_distance = distance.abs();
+                if abs_distance > 6 && abs_distance != 12 {
+                    if distance > 0 {
+                        if octave == *config::ALLOWED_OCTAVES.start() {
+                            candidate
+                        } else {
+                            candidate_name.octave(octave - 1).unwrap()
+                        }
+                    } else if octave == *config::ALLOWED_OCTAVES.end() {
+                        candidate
+                    } else {
+                        candidate_name.octave(octave + 1).unwrap()
+                    }
+                } else {
+                    candidate
+                }
+            } else {
+                let uniform = Uniform::try_from(config::ALLOWED_OCTAVES).unwrap();
+                let octave = rng.sample(uniform);
+
+                scale.degree2name(template.root).octave(octave).unwrap()
+            };
+
+            let answer_diad = template.build_on(scale, root.octave()).unwrap();
+
+            let mut prev_note = answer_diad.lowest();
+            for note in answer_diad.notes().skip(1) {
+                let distance = prev_note.distance(note);
+
+                if let Ok(interval) = Interval::try_from(u8::try_from(distance).unwrap())
+                    && below_low_interval_limit(prev_note, interval)
+                {
+                    continue 'next_question;
+                }
+
+                prev_note = note;
+            }
+
+            if start.elapsed() > config::ROUND_TIME {
+                execute!(
+                    stdout,
+                    Clear(ClearType::All),
+                    MoveTo(0, 0),
+                    Print(format!("#{total_count}")),
+                    MoveTo(0, 1),
+                )?;
+
+                break 'next_tonic;
+            }
+
+            execute!(
+                stdout,
+                Clear(ClearType::All),
+                MoveTo(0, 0),
+                Print(format!("#{total_count}")),
+                MoveTo(0, 1),
+                Print(format!("key: {tonic}")),
+                MoveTo(0, 2),
+                Print("playing cadence.."),
+                MoveTo(0, 3),
+            )?;
+
+            sink.play_progression(&progression)?;
+            NoteValue::Half.rest();
+
+            execute!(stdout, Print("Q"), MoveTo(0, 4),)?;
+
+            sink.play_chord(&answer_diad, NoteValue::Whole)?;
+
+            source.clear()?;
+
+            loop {
+                let event = source.next()?;
+
+                if let SourceEvent::Chord(chord) = event {
+                    if chord.len() != answer_diad.len() {
+                        continue;
+                    }
+
+                    if chord == answer_diad {
+                        execute!(
+                            stdout,
+                            Print(format!(
+                                "A: {} {}{:?}",
+                                template.root,
+                                Direction::Ascending,
+                                template.interval
+                            )),
+                            MoveTo(0, 5)
+                        )?;
+
+                        break;
+                    } else {
+                        NoteValue::Half.rest();
+                        sink.play_chord(&answer_diad, NoteValue::Whole)?;
+                    }
+                }
+            }
+
+            let half = NoteValue::Half;
+            half.rest();
+
+            let other = root
+                .step(template.interval.half_steps(Direction::Ascending))
+                .unwrap();
+            let notes = vec![(Some(root), half), (Some(other), half), (None, half)];
+
+            sink.play_notes(notes)?;
+
+            sink.play_chord(&answer_diad, NoteValue::Whole)?;
+            half.rest();
+
+            last = Some((root, answer_diad));
+            total_count += 1;
+            exercise_index += 1;
+
+            if exercise_index >= config::NUM_EXERCISES_PER_KEY {
+                continue 'next_tonic;
+            }
+        }
+    }
+
+    Ok(())
+}
 
 pub fn identify_chord() -> anyhow::Result<()> {
     let mut sink = Sink::open()?;
@@ -130,8 +302,6 @@ pub fn identify_chord() -> anyhow::Result<()> {
                 MoveTo(0, 2),
                 Print("playing cadence.."),
                 MoveTo(0, 3),
-                // Print(format!("{} notes", answer_chord.len())),
-                // MoveTo(0, 3),
             )?;
 
             sink.play_progression(&progression)?;
@@ -206,6 +376,12 @@ pub fn identify_chord() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn shuffled_diads(rng: &mut ThreadRng) -> impl Iterator<Item = DiadTemplate> + 'static {
+    let mut diads = config::question_diads();
+    diads.shuffle(rng);
+    diads.into_iter()
 }
 
 fn shuffled_chords(rng: &mut ThreadRng) -> impl Iterator<Item = ChordTemplate> + 'static {

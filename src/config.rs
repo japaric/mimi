@@ -3,9 +3,9 @@ use std::ops::RangeInclusive;
 
 use wmidi::{Channel, U7};
 
-use crate::chord_template::ChordTemplate;
 use crate::degree::Degree;
 use crate::interval::{Direction, Interval};
+use crate::template::{ChordTemplate, DiadTemplate};
 
 pub const ROUND_TIME: Duration = Duration::new(15 * MINUTES, 0);
 pub const NUM_EXERCISES_PER_KEY: usize = 5;
@@ -199,6 +199,43 @@ pub fn question_chords() -> Vec<ChordTemplate> {
     }
 
     chords
+}
+
+pub fn question_diads() -> Vec<DiadTemplate> {
+    use Degree::*;
+    use Interval::*;
+
+    // currently only intervals that are found in triads
+    vec![
+        DiadTemplate::new(One, M3),
+        DiadTemplate::new(One, P4),
+        DiadTemplate::new(One, P5),
+        DiadTemplate::new(One, M6),
+        DiadTemplate::new(Two, m3),
+        DiadTemplate::new(Two, P4),
+        DiadTemplate::new(Two, P5),
+        DiadTemplate::new(Two, M6),
+        DiadTemplate::new(Three, m3),
+        DiadTemplate::new(Three, P4),
+        DiadTemplate::new(Three, P5),
+        DiadTemplate::new(Three, m6),
+        DiadTemplate::new(Four, M3),
+        DiadTemplate::new(Four, TT),
+        DiadTemplate::new(Four, P5),
+        DiadTemplate::new(Four, M6),
+        DiadTemplate::new(Five, M3),
+        DiadTemplate::new(Five, P4),
+        DiadTemplate::new(Five, P5),
+        DiadTemplate::new(Five, M6),
+        DiadTemplate::new(Six, m3),
+        DiadTemplate::new(Six, P4),
+        DiadTemplate::new(Six, P5),
+        DiadTemplate::new(Six, m6),
+        DiadTemplate::new(Seven, m3),
+        DiadTemplate::new(Seven, P4),
+        DiadTemplate::new(Seven, TT),
+        DiadTemplate::new(Seven, m6),
+    ]
 }
 
 const MINUTES: u64 = 60;
