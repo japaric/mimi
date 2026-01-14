@@ -5,6 +5,7 @@
 Currently the available exercises are 
 
 - `chord`: chord identification.
+- `degree`: degree identification.
 - `diad`: harmonic interval (AKA "diad") identification.
 
 ## Usage
@@ -23,6 +24,7 @@ Each exercise goes like this:
 
 The session will automatically end once the "round time" is completed (default: 15 minutes).
 
+️
 ⚠️️ This programs outputs MIDI so additional software is required to turn the MIDI into actual sound. As annoying as "no batteries included" is, the upside is that you can use this program with any virtual instrument and train with any sound you wish.
 
 ## Configuration

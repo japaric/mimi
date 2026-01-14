@@ -25,13 +25,14 @@ fn main() -> anyhow::Result<()> {
 
     match &arg[..] {
         "chord" => exercise::identify_chord(),
+        "degree" => exercise::identify_degree(),
         "diad" => exercise::identify_diad(),
         "--help" | "-h" => {
-            println!("mimi [chord|diad]");
+            println!("mimi [chord|degree|diad]");
             Ok(())
         }
         _ => {
-            bail!("exercise must be one of: chord; diad")
+            bail!("exercise must be one of: chord; degree; diad")
         }
     }
 }

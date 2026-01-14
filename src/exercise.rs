@@ -23,6 +23,144 @@ use crate::sink::Sink;
 use crate::source::{Source, SourceEvent};
 use crate::template::{ChordTemplate, DiadTemplate};
 
+pub fn identify_degree() -> anyhow::Result<()> {
+    let mut sink = Sink::open()?;
+    let mut source = Source::open()?;
+
+    let mut stdout = io::stdout();
+
+    let rng = &mut rand::rng();
+
+    let start = Instant::now();
+    let mut total_count = 1;
+    let uniform = Uniform::new(0, NoteName::CIRCLE_OF_FIFTHS.len()).unwrap();
+    let skip = rng.sample(uniform);
+    let tonics = NoteName::CIRCLE_OF_FIFTHS
+        .iter()
+        .copied()
+        .cycle()
+        .skip(skip);
+    let mut degrees = shuffled_degrees(rng);
+    let mut last = None::<(Degree, Note)>;
+    'next_tonic: for tonic in tonics {
+        let scale = Scale::new(tonic);
+
+        if let Some((_degree, note)) = &last
+            && !Degree::IONIAN.contains(&scale.name2degree(note.name()))
+        {
+            continue 'next_tonic;
+        }
+
+        let progression = cadence(scale, rng);
+        let mut exercise_index = 0;
+        loop {
+            let answer_degree = if let Some(degree) = degrees.next() {
+                degree
+            } else {
+                degrees = shuffled_degrees(rng);
+                degrees.next().unwrap()
+            };
+
+            let answer_note = if let Some((_, last)) = last {
+                let octave = last.octave();
+                let candidate_name = scale.degree2name(answer_degree);
+                let candidate = candidate_name.octave(octave).unwrap();
+
+                let distance = last.distance(candidate);
+                let abs_distance = distance.abs();
+                if abs_distance > 6 && abs_distance != 12 {
+                    if distance > 0 {
+                        if octave == *config::ALLOWED_OCTAVES.start() {
+                            candidate
+                        } else {
+                            candidate_name.octave(octave - 1).unwrap()
+                        }
+                    } else if octave == *config::ALLOWED_OCTAVES.end() {
+                        candidate
+                    } else {
+                        candidate_name.octave(octave + 1).unwrap()
+                    }
+                } else {
+                    candidate
+                }
+            } else {
+                let uniform = Uniform::try_from(config::ALLOWED_OCTAVES).unwrap();
+                let octave = rng.sample(uniform);
+
+                scale.degree2name(answer_degree).octave(octave).unwrap()
+            };
+
+            if start.elapsed() > config::ROUND_TIME {
+                execute!(
+                    stdout,
+                    Clear(ClearType::All),
+                    MoveTo(0, 0),
+                    Print(format!("#{total_count}")),
+                    MoveTo(0, 1),
+                )?;
+
+                break 'next_tonic;
+            }
+
+            execute!(
+                stdout,
+                Clear(ClearType::All),
+                MoveTo(0, 0),
+                Print(format!("#{total_count}")),
+                MoveTo(0, 1),
+                Print(format!("key: {tonic}")),
+                MoveTo(0, 2),
+                Print("playing cadence.."),
+                MoveTo(0, 3),
+            )?;
+
+            sink.play_progression(&progression)?;
+            NoteValue::Half.rest();
+
+            execute!(stdout, Print("Q"), MoveTo(0, 4),)?;
+
+            sink.play_note(answer_note, NoteValue::Whole)?;
+
+            source.clear()?;
+
+            loop {
+                let event = source.next()?;
+
+                if let SourceEvent::Note(note) = event {
+                    if note == answer_note {
+                        execute!(
+                            stdout,
+                            Print(format!("A: {}", answer_degree,)),
+                            MoveTo(0, 5)
+                        )?;
+
+                        break;
+                    } else {
+                        NoteValue::Half.rest();
+                        sink.play_note(answer_note, NoteValue::Whole)?;
+                    }
+                }
+            }
+
+            let half = NoteValue::Half;
+            half.rest();
+
+            let notes = resolve(answer_degree, answer_note);
+            sink.play_notes(notes.into_iter().map(|(note, value)| (Some(note), value)))?;
+            half.rest();
+
+            last = Some((answer_degree, answer_note));
+            total_count += 1;
+            exercise_index += 1;
+
+            if exercise_index >= config::NUM_EXERCISES_PER_KEY {
+                continue 'next_tonic;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn identify_diad() -> anyhow::Result<()> {
     let mut sink = Sink::open()?;
     let mut source = Source::open()?;
@@ -378,6 +516,12 @@ pub fn identify_chord() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn shuffled_degrees(rng: &mut ThreadRng) -> impl Iterator<Item = Degree> + 'static {
+    let mut degrees = Degree::IONIAN.to_vec();
+    degrees.shuffle(rng);
+    degrees.into_iter()
+}
+
 fn shuffled_diads(rng: &mut ThreadRng) -> impl Iterator<Item = DiadTemplate> + 'static {
     let mut diads = config::question_diads();
     diads.shuffle(rng);
@@ -449,4 +593,42 @@ fn cadence(scale: Scale, rng: &mut ThreadRng) -> Vec<Chord> {
     }
 
     chords
+}
+
+fn resolve(degree: Degree, note: Note) -> Vec<(Note, NoteValue)> {
+    use NoteValue::*;
+
+    match degree {
+        Degree::One => vec![(note, Whole)],
+        Degree::Two => vec![(note, Half), (note.step(-2).unwrap(), Whole)],
+        Degree::Three => vec![
+            (note, Half),
+            (note.step(-2).unwrap(), Half),
+            (note.step(-4).unwrap(), Whole),
+        ],
+        Degree::Four => vec![
+            (note, Half),
+            (note.step(-1).unwrap(), Half),
+            (note.step(-3).unwrap(), Half),
+            (note.step(-5).unwrap(), Whole),
+        ],
+        Degree::Five => vec![
+            (note, Half),
+            (note.step(2).unwrap(), Half),
+            (note.step(4).unwrap(), Half),
+            (note.step(5).unwrap(), Whole),
+        ],
+        Degree::Six => vec![
+            (note, Half),
+            (note.step(2).unwrap(), Half),
+            (note.step(3).unwrap(), Whole),
+        ],
+        Degree::Seven => vec![(note, Half), (note.step(1).unwrap(), Whole)],
+
+        Degree::FlatTwo
+        | Degree::FlatThree
+        | Degree::SharpFour
+        | Degree::FlatSix
+        | Degree::FlatSeven => unimplemented!(),
+    }
 }
