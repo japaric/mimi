@@ -51,7 +51,6 @@ pub fn identify_degree() -> anyhow::Result<()> {
             continue 'next_tonic;
         }
 
-        let progression = cadence(scale, rng);
         let mut exercise_index = 0;
         loop {
             let answer_degree = if let Some(degree) = degrees.next() {
@@ -114,6 +113,7 @@ pub fn identify_degree() -> anyhow::Result<()> {
                 MoveTo(0, 3),
             )?;
 
+            let progression = cadence(scale, rng);
             sink.play_progression(&progression)?;
             NoteValue::Half.rest();
 
@@ -190,8 +190,6 @@ pub fn identify_diad() -> anyhow::Result<()> {
         {
             continue 'next_tonic;
         }
-
-        let progression = cadence(scale, rng);
 
         let mut exercise_index = 0;
         'next_question: loop {
@@ -270,6 +268,7 @@ pub fn identify_diad() -> anyhow::Result<()> {
                 MoveTo(0, 3),
             )?;
 
+            let progression = cadence(scale, rng);
             sink.play_progression(&progression)?;
             NoteValue::Half.rest();
 
@@ -363,8 +362,6 @@ pub fn identify_chord() -> anyhow::Result<()> {
             continue 'next_tonic;
         }
 
-        let progression = cadence(scale, rng);
-
         let mut exercise_index = 0;
         'next_question: loop {
             let template = if let Some(template) = chords.next() {
@@ -442,6 +439,7 @@ pub fn identify_chord() -> anyhow::Result<()> {
                 MoveTo(0, 3),
             )?;
 
+            let progression = cadence(scale, rng);
             sink.play_progression(&progression)?;
             NoteValue::Half.rest();
 
