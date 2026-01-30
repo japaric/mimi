@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::io;
 use std::time::Instant;
 
-use crossterm::cursor::MoveTo;
+use crossterm::cursor::{MoveTo, MoveToNextLine};
 use crossterm::execute;
-use crossterm::style::Print;
+use crossterm::style::{Print, Stylize as _};
 use crossterm::terminal::{Clear, ClearType};
 use rand::Rng as _;
 use rand::distr::Uniform;
@@ -36,6 +36,207 @@ pub fn identify_chord() -> anyhow::Result<()> {
     run::<ChordExercise>()
 }
 
+pub fn identify_progression() -> anyhow::Result<()> {
+    run::<ProgressionExercise>()
+}
+
+struct ProgressionExercise {
+    last_question: Option<(Vec<Chord>, Vec<ChordTemplate>)>,
+    questions: Box<dyn Iterator<Item = Vec<ChordTemplate>>>,
+    check_index: usize,
+}
+
+impl ProgressionExercise {
+    fn shuffled_questions(rng: &mut ThreadRng) -> Box<dyn Iterator<Item = Vec<ChordTemplate>>> {
+        let mut progressions = config::question_progressions();
+        progressions.shuffle(rng);
+        Box::new(progressions.into_iter())
+    }
+}
+
+impl Exercise for ProgressionExercise {
+    type Answer = Vec<(Degree, Chord)>;
+    const PLAY_QUESTION_INSTEAD_OF_CADENCE: bool = true;
+
+    fn check_response(&mut self, event: SourceEvent, chords: &Self::Answer) -> Outcome {
+        let SourceEvent::Chord(chord) = event else {
+            return Outcome::Ignore;
+        };
+
+        let current = &chords[self.check_index].1;
+
+        if chord.len() != current.len() {
+            Outcome::Ignore
+        } else if chord == *current {
+            self.check_index += 1;
+
+            if self.check_index == chords.len() {
+                Outcome::Correct
+            } else {
+                Outcome::Continue
+            }
+        } else {
+            self.check_index = 0;
+            Outcome::Incorrect
+        }
+    }
+
+    fn format_partial_answer(&self, answer: &Self::Answer, scale: Scale) -> Option<String> {
+        let (root, chord) = &answer[self.check_index - 1];
+        Some(
+            chord
+                .notes()
+                .map(|note| {
+                    let degree = scale.name2degree(note.name());
+                    if degree == *root {
+                        root.to_string().reverse().to_string()
+                    } else {
+                        degree.to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
+    }
+
+    fn format_answer(&self, answer: &Self::Answer, scale: Scale) -> String {
+        self.format_partial_answer(answer, scale).unwrap()
+    }
+
+    fn format_question(answer: &Self::Answer) -> Cow<'static, str> {
+        format!(
+            ": {} notes",
+            answer
+                .iter()
+                .map(|(_root, chord)| chord.len().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+        .into()
+    }
+
+    fn new(rng: &mut ThreadRng) -> Self {
+        Self {
+            last_question: None,
+            questions: Self::shuffled_questions(rng),
+            check_index: 0,
+        }
+    }
+
+    fn next_question(&mut self, rng: &mut ThreadRng, scale: Scale) -> Option<Self::Answer> {
+        let template = if let Some(template) = self.questions.next() {
+            template
+        } else {
+            self.questions = Self::shuffled_questions(rng);
+            self.questions.next().unwrap()
+        };
+
+        let octaves = Uniform::try_from(config::ALLOWED_OCTAVES).unwrap();
+        let octave = rng.sample(octaves);
+
+        let mut chord_templates = template.iter();
+        let first_template = chord_templates.next().unwrap();
+        let first_root = first_template.root;
+        let mut first = first_template.build_on(scale, octave).unwrap();
+
+        let max_inversions = Uniform::try_from(0..first.len()).unwrap();
+        let inversions = rng.sample(max_inversions);
+        for _ in 0..inversions {
+            first.invert_up().unwrap();
+        }
+
+        let mut chords = vec![(first_root, first)];
+
+        for template in chord_templates {
+            let mut candidates = template
+                .build_on(scale, octave)
+                .unwrap()
+                .lead_to(&chords.last().unwrap().1)
+                .unwrap();
+
+            candidates.shuffle(rng);
+            let next = candidates.pop().unwrap();
+            chords.push((template.root, next));
+        }
+
+        while chords.iter().any(|(_root, chord)| {
+            chord
+                .notes()
+                .any(|note| note.octave() < *config::ALLOWED_OCTAVES.start())
+        }) {
+            for (_root, chord) in &mut chords {
+                chord.transpose(12).unwrap()
+            }
+        }
+
+        while chords.iter().any(|(_root, chord)| {
+            chord
+                .notes()
+                .any(|note| note.octave() > *config::ALLOWED_OCTAVES.start())
+        }) {
+            for (_root, chord) in &mut chords {
+                chord.transpose(-12).unwrap()
+            }
+        }
+
+        // transpose up if below the low interval limit
+        while chords.iter().any(|(_root, chord)| {
+            chord.notes().any(|lower| {
+                chord.notes().any(|higher| {
+                    let distance = lower.distance(higher);
+                    if distance <= 0 {
+                        false
+                    } else {
+                        let Ok(interval) = Interval::try_from(distance as u8) else {
+                            return false;
+                        };
+
+                        below_low_interval_limit(lower, interval)
+                    }
+                })
+            })
+        }) {
+            for (_root, chord) in &mut chords {
+                chord.transpose(12).unwrap()
+            }
+        }
+
+        self.last_question = Some((
+            chords.iter().map(|(_root, chord)| chord).cloned().collect(),
+            template,
+        ));
+
+        self.check_index = 0;
+        Some(chords)
+    }
+
+    fn play_answer(answer: &Self::Answer, _scale: Scale, sink: &mut Sink) -> anyhow::Result<()> {
+        for _ in 0..2 {
+            Self::play_question(answer, sink)?;
+        }
+        NoteValue::Half.rest();
+        Ok(())
+    }
+
+    fn play_question(answer: &Self::Answer, sink: &mut Sink) -> anyhow::Result<()> {
+        for (_root, chord) in answer {
+            sink.play_chord(chord, NoteValue::Whole)?;
+        }
+
+        Ok(())
+    }
+
+    fn scale_is_compatible_with_last_question(&self, scale: Scale) -> bool {
+        let Some((chords, _template)) = &self.last_question else {
+            return true;
+        };
+
+        chords[0]
+            .notes()
+            .all(|note| Degree::IONIAN.contains(&scale.name2degree(note.name())))
+    }
+}
+
 struct ChordExercise {
     last_question: Option<(Note, Chord)>,
     questions: Box<dyn Iterator<Item = ChordTemplate>>,
@@ -52,7 +253,7 @@ impl ChordExercise {
 impl Exercise for ChordExercise {
     type Answer = Chord;
 
-    fn check_response(&self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
+    fn check_response(&mut self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
         let SourceEvent::Chord(chord) = event else {
             return Outcome::Ignore;
         };
@@ -66,7 +267,7 @@ impl Exercise for ChordExercise {
         }
     }
 
-    fn format_answer(answer: &Self::Answer, scale: Scale) -> String {
+    fn format_answer(&self, answer: &Self::Answer, scale: Scale) -> String {
         answer
             .notes()
             .map(|note| scale.name2degree(note.name()).to_string())
@@ -189,7 +390,7 @@ impl DiadExercise {
 impl Exercise for DiadExercise {
     type Answer = Chord;
 
-    fn check_response(&self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
+    fn check_response(&mut self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
         let SourceEvent::Chord(chord) = event else {
             return Outcome::Ignore;
         };
@@ -203,7 +404,7 @@ impl Exercise for DiadExercise {
         }
     }
 
-    fn format_answer(answer: &Self::Answer, scale: Scale) -> String {
+    fn format_answer(&self, answer: &Self::Answer, scale: Scale) -> String {
         let half_steps = answer.lowest().distance(answer.highest());
         let interval = Interval::try_from(half_steps as u8).unwrap();
         format!(
@@ -393,7 +594,7 @@ impl Exercise for DegreeExercise {
         sink.play_note(*answer, NoteValue::Whole)
     }
 
-    fn check_response(&self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
+    fn check_response(&mut self, event: SourceEvent, answer: &Self::Answer) -> Outcome {
         let SourceEvent::Note(note) = event else {
             return Outcome::Ignore;
         };
@@ -405,7 +606,7 @@ impl Exercise for DegreeExercise {
         }
     }
 
-    fn format_answer(answer: &Self::Answer, scale: Scale) -> String {
+    fn format_answer(&self, answer: &Self::Answer, scale: Scale) -> String {
         scale.name2degree(answer.name()).to_string()
     }
 
@@ -426,6 +627,7 @@ impl Exercise for DegreeExercise {
 }
 
 enum Outcome {
+    Continue,
     Correct,
     Ignore,
     Incorrect,
@@ -433,9 +635,13 @@ enum Outcome {
 
 trait Exercise {
     type Answer;
+    const PLAY_QUESTION_INSTEAD_OF_CADENCE: bool = false;
 
-    fn check_response(&self, event: SourceEvent, answer: &Self::Answer) -> Outcome;
-    fn format_answer(answer: &Self::Answer, scale: Scale) -> String;
+    fn check_response(&mut self, event: SourceEvent, answer: &Self::Answer) -> Outcome;
+    fn format_answer(&self, answer: &Self::Answer, scale: Scale) -> String;
+    fn format_partial_answer(&self, _answer: &Self::Answer, _scale: Scale) -> Option<String> {
+        None
+    }
     fn format_question(answer: &Self::Answer) -> Cow<'static, str>;
     fn new(rng: &mut ThreadRng) -> Self;
     fn next_question(&mut self, rng: &mut ThreadRng, scale: Scale) -> Option<Self::Answer>;
@@ -499,47 +705,53 @@ where
                 MoveTo(0, 1),
                 Print(format!("key: {tonic}")),
                 MoveTo(0, 2),
-                Print("playing cadence.."),
-                MoveTo(0, 3),
             )?;
+            let mut current = 3;
+            if T::PLAY_QUESTION_INSTEAD_OF_CADENCE {
+                T::play_question(&answer, &mut sink)?;
+            } else {
+                execute!(stdout, Print("playing cadence.."), MoveTo(0, current),)?;
+                current += 1;
 
-            let progression = cadence(scale, rng);
-            sink.play_progression(&progression)?;
-            NoteValue::Half.rest();
+                let progression = cadence(scale, rng);
+                sink.play_progression(&progression)?;
+                NoteValue::Half.rest();
+            }
 
             execute!(
                 stdout,
                 Print("Q"),
                 Print(T::format_question(&answer)),
-                MoveTo(0, 4),
+                MoveTo(0, current),
             )?;
 
             T::play_question(&answer, &mut sink)?;
 
-            source.clear()?;
-
             loop {
+                // discard events received during playback
+                source.clear()?;
                 let event = source.next()?;
 
                 match exercise.check_response(event, &answer) {
                     Outcome::Correct => break,
                     Outcome::Ignore => {}
+                    Outcome::Continue => {
+                        if let Some(partial_answer) = exercise.format_partial_answer(&answer, scale)
+                        {
+                            execute!(stdout, Print(partial_answer), MoveToNextLine(1))?;
+                        }
+                    }
                     Outcome::Incorrect => {
+                        execute!(stdout, MoveTo(0, current))?;
                         NoteValue::Half.rest();
                         T::play_question(&answer, &mut sink)?;
                     }
                 }
             }
 
-            execute!(
-                stdout,
-                Print("A: "),
-                Print(T::format_answer(&answer, scale)),
-                MoveTo(0, 5)
-            )?;
+            execute!(stdout, Print(exercise.format_answer(&answer, scale)),)?;
 
-            let half = NoteValue::Half;
-            half.rest();
+            NoteValue::Whole.rest();
 
             T::play_answer(&answer, scale, &mut sink)?;
 

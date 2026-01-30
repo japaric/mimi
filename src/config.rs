@@ -239,3 +239,177 @@ pub fn question_diads() -> Vec<DiadTemplate> {
 }
 
 const MINUTES: u64 = 60;
+
+pub fn question_progressions() -> Vec<Vec<ChordTemplate>> {
+    use Degree::*;
+    use Direction::*;
+    use Interval::*;
+
+    let major_triad_root = &[(Ascending, M3), (Ascending, P5)];
+    let minor_triad_root = &[(Ascending, m3), (Ascending, P5)];
+    // let anatano_yoruga_akerumade = vec![
+    //     ChordTemplate {
+    //         root: Six,
+    //         intervals: &[
+    //             (Direction::Ascending, P4),
+    //             (Direction::Ascending, P5),
+    //             (Direction::Ascending, m7),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: Four,
+    //         intervals: &[
+    //             (Direction::Ascending, P5),
+    //             (Direction::Ascending, M7),
+    //             (Direction::Ascending, M9),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: Five,
+    //         intervals: &[
+    //             (Direction::Ascending, P5),
+    //             (Direction::Ascending, m7),
+    //             (Direction::Ascending, P8),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: One,
+    //         intervals: &[(Direction::Ascending, M3), (Direction::Ascending, P5)],
+    //     },
+    // ];
+
+    // let mawaru_sora_usagi = vec![
+    //     ChordTemplate {
+    //         root: One,
+    //         intervals: major_triad_root,
+    //     },
+    //     ChordTemplate {
+    //         root: Three,
+    //         intervals: minor_triad_root,
+    //     },
+    //     ChordTemplate {
+    //         root: Six,
+    //         intervals: minor_triad_root,
+    //     },
+    //     ChordTemplate {
+    //         root: Five,
+    //         intervals: major_triad_root,
+    //     },
+    // ];
+
+    // let royal_road = vec![
+    //     ChordTemplate {
+    //         root: Four,
+    //         intervals: &[
+    //             (Direction::Descending, P4),
+    //             (Direction::Descending, m2),
+    //             (Direction::Ascending, M3),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: Five,
+    //         intervals: &[
+    //             (Direction::Descending, m6),
+    //             (Direction::Descending, P4),
+    //             (Direction::Descending, m3),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: Three,
+    //         intervals: &[
+    //             (Direction::Descending, P4),
+    //             (Direction::Descending, M2),
+    //             (Direction::Ascending, m3),
+    //         ],
+    //     },
+    //     ChordTemplate {
+    //         root: Six,
+    //         intervals: &[(Direction::Descending, M6), (Direction::Descending, P4)],
+    //     },
+    // ];
+
+    // let tinas_theme = vec![
+    //     ChordTemplate {
+    //         root: Four,
+    //         intervals: &[(Direction::Descending, m2), (Direction::Ascending, M3)],
+    //     },
+    //     ChordTemplate {
+    //         root: Two,
+    //         intervals: &[(Direction::Ascending, m3), (Direction::Ascending, P5)],
+    //     },
+    //     ChordTemplate {
+    //         root: Three,
+    //         intervals: &[(Direction::Descending, M2), (Direction::Ascending, m3)],
+    //     },
+    //     ChordTemplate {
+    //         root: One,
+    //         intervals: &[(Direction::Ascending, M3), (Direction::Ascending, P5)],
+    //     },
+    // ];
+
+    let axis = vec![
+        ChordTemplate {
+            root: One,
+            intervals: major_triad_root,
+        },
+        ChordTemplate {
+            root: Five,
+            intervals: major_triad_root,
+        },
+        ChordTemplate {
+            root: Six,
+            intervals: minor_triad_root,
+        },
+        ChordTemplate {
+            root: Four,
+            intervals: major_triad_root,
+        },
+    ];
+
+    let axis_minor = vec![
+        ChordTemplate {
+            root: Six,
+            intervals: minor_triad_root,
+        },
+        ChordTemplate {
+            root: Four,
+            intervals: major_triad_root,
+        },
+        ChordTemplate {
+            root: One,
+            intervals: major_triad_root,
+        },
+        ChordTemplate {
+            root: Five,
+            intervals: major_triad_root,
+        },
+    ];
+
+    // let shionari = vec![
+    //     ChordTemplate {
+    //         root: Four,
+    //         intervals: &[(Ascending, P5), (Ascending, M7)],
+    //     },
+    //     ChordTemplate {
+    //         root: Five,
+    //         intervals: major_triad_root,
+    //     },
+    //     ChordTemplate {
+    //         root: Six,
+    //         intervals: minor_triad_root,
+    //     },
+    //     ChordTemplate {
+    //         root: Three,
+    //         intervals: minor_triad_root,
+    //     },
+    // ];
+
+    vec![
+        // anatano_yoruga_akerumade,
+        // mawaru_sora_usagi,
+        // royal_road,
+        // tinas_theme,
+        axis, axis_minor,
+        // shionari,
+    ]
+}

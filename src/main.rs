@@ -27,12 +27,13 @@ fn main() -> anyhow::Result<()> {
         "chord" => exercise::identify_chord(),
         "degree" => exercise::identify_degree(),
         "diad" => exercise::identify_diad(),
+        "progression" => exercise::identify_progression(),
         "--help" | "-h" => {
-            println!("mimi [chord|degree|diad]");
+            println!("mimi [chord|degree|diad|progression]");
             Ok(())
         }
         _ => {
-            bail!("exercise must be one of: chord; degree; diad")
+            bail!("exercise must be one of: chord; degree; diad; progression")
         }
     }
 }
